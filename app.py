@@ -223,7 +223,7 @@ with info_box:
         st.warning("No certificate is registered for this address. Ratings of neighbouring buildings "
                    "(within ~25 m) are shown for context only — ask the seller for this building's DPE.")
         for a in dsum.get("by_address", [])[:4]:
-            st.caption(f"{a['address']}: {a['n']} certificates, mostly {a['typical']}")
+            st.caption(f"{a['address']}: {a['n']} certificate{'s' if a['n'] != 1 else ''}, mostly {a['typical']}")
     elif dsum["n"]:
         counts = dsum["counts"]
         st.write(" · ".join(f"{k}: {v}" for k, v in counts.items() if v) +

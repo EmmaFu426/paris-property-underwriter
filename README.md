@@ -5,7 +5,7 @@ Screen a Paris apartment building in five minutes instead of half a day.
 **Author:** Kai-Ting (Emma) Fu · MSc Data Sciences & Business Analytics, ESSEC – CentraleSupélec ·
 [LinkedIn](https://www.linkedin.com/in/kaitingfu)
 
-**Live demo:** _coming soon (Streamlit Community Cloud)_
+**Live demo:** [paris-underwriter-emmafu.streamlit.app](https://paris-underwriter-emmafu.streamlit.app)
 
 Type an address and choose **whole building** or **single flat**. The tool pulls four public datasets, pre-fills an underwriting
 model from them, and shows what the deal returns under French rent and energy rules:
