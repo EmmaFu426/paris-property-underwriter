@@ -99,6 +99,11 @@ with st.sidebar:
     years = st.slider("Years of sales history", 1, 6, 5)
     st.caption("Sources: DVF géolocalisées (DGFiP/Etalab), ADEME DPE logements existants, "
                "Ville de Paris – encadrement des loyers, IGN Géoplateforme geocoding.")
+    st.divider()
+    st.markdown("Built by **Kai-Ting (Emma) Fu**  \n"
+                "MSc Data Sciences & Business Analytics, ESSEC – CentraleSupélec  \n"
+                "[LinkedIn](https://www.linkedin.com/in/kaitingfu) · "
+                "[GitHub](https://github.com/EmmaFu426/paris-property-underwriter)")
 
 st.title("Paris residential underwriter")
 st.write("Enter a building's address. The tool pulls public data on nearby sales, the building's energy "
