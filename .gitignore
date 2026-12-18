@@ -1,0 +1,8 @@
+# downloaded open data (re-downloaded automatically)
+data/cache/
+# Python environment and caches
+.venv/
+__pycache__/
+.pytest_cache/
+# macOS
+.DS_Store
