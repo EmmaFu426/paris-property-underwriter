@@ -378,67 +378,120 @@ if find_price and best:
 res = engine.run(prop, scn)
 
 # ---------------------------------------------------------------- 5 · results
-st.divider()
-st.header("4 · Result")
-meets = res.levered_irr is not None and res.levered_irr >= target
-if find_price:
-    if best:
-        vs = f" — {pct(best / area / cstats['median'] - 1)} vs the nearby flat median" if cstats["n"] else ""
-        st.success(f"**Maximum price for a {pct(target)} return: {eur(best)}** ({eur(best / area)}/m²{vs}). "
-                   f"Every figure below is at this price. Above it, the deal falls short of your target. Pre-tax.")
-    else:
-        st.error(f"No price reaches a {pct(target)} return with these assumptions — the rent cannot carry it. "
-                 f"Figures below use the suggested market price of {eur(price)}.")
-else:
-  (st.success if meets else st.error)(
-    f"**Levered IRR {pct(res.levered_irr)}** (pre-tax) — {'meets' if meets else 'below'} the {pct(target)} target. "
-    + (f"Highest price that still reaches it: **{eur(best)}** ({pct(best / price - 1)} vs your price, "
-       f"{eur(best / area)}/m²)." if best else "No price in the tested range reaches the target."))
+def card(col, title: str, value: str, sub: str = "", color: str | None = None) -> None:
+    with col.container(border=True):
+        st.caption(title)
+        st.markdown(f"### :{color}[{value}]" if color else f"### {value}")
+        if sub:
+            st.markdown(sub)
 
+
+def years_txt(n) -> str:
+    return "not within 30 years" if n is None else f"{n} year{'s' if n != 1 else ''}"
+
+
+def signed(v) -> str:
+    return ("+" if v >= 0 else "") + eur(v)
+
+
+st.divider()
+st.header("4 · The answers")
+r1 = res.rows[0]
+cash_in = res.equity + res.capex
+monthly = (r1.noi - res.debt_service) / 12
+principal_m = (res.debt_service - res.loan * rate) / 12 if res.loan else 0.0
+profit = sum(res.levered_cf)
+back_sale, back_cash = engine.payback_years(prop, scn)
+meets = res.levered_irr is not None and res.levered_irr >= target
+
+if find_price and best:
+    lead = (f"To earn {pct(target)} a year, pay at most **{eur(best)}** ({eur(best / area)}/m²). At that price you "
+            f"need **{eur(cash_in)}** in cash")
+elif find_price:
+    lead = (f"No price reaches a {pct(target)} return: the rent cannot carry it. At the market price of "
+            f"**{eur(price)}** you need **{eur(cash_in)}** in cash")
+else:
+    lead = f"At **{eur(price)}** you need **{eur(cash_in)}** in cash"
+st.info(f"{lead}. Year 1 brings **{signed(monthly)} a month**, and you get your money back in "
+        f"**{years_txt(back_sale)}** (selling). Selling after {int(hold)} years makes **{signed(profit)}** in total "
+        f"({pct(res.levered_irr)} a year, {'meeting' if meets else 'below'} your {pct(target)} target). Pre-tax.")
+
+k = st.columns(3)
+card(k[0], "① Cash you need", eur(cash_in),
+     f"Down payment and notary fees {eur(res.equity)}" + (f" + works {eur(res.capex)}" if res.capex else ""))
+card(k[1], "② Monthly cash flow, year 1", signed(monthly),
+     f"Rent collected {eur(r1.egi / 12)} − loan {eur(res.debt_service / 12)} − costs {eur(r1.opex / 12)}."
+     + (f" About {eur(principal_m)} of the loan payment repays principal, which you get back when you sell."
+        if principal_m > 0 else ""),
+     "green" if monthly >= 0 else "red")
+card(k[2], "③ Years to get your money back", years_txt(back_sale),
+     f"Selling in that year returns more than you put in. From rent alone, without selling: {years_txt(back_cash)}. "
+     f"Value at sale assumed from a {pct(ey, 2)} exit yield: {eur(res.exit_value)} after {int(hold)} years.")
+k = st.columns(3)
+card(k[0], f"④ Total profit if you sell after {int(hold)} years", signed(profit),
+     f"After the cash you put in, loan, costs and the sale. {pct(res.levered_irr)} a year "
+     f"(target {pct(target)}).", "green" if profit >= 0 else "red")
+if best:
+    gap_txt = (f"Your price is {pct(price / best - 1)} {'above' if price > best else 'below'} it."
+               if not find_price else "This is the price used on this page.")
+    vs_mkt = f" Nearby flats sell at {eur(cstats['median'])}/m²." if cstats["n"] else ""
+    card(k[1], f"⑤ Highest price for a {pct(target)} return", eur(best),
+         f"{eur(best / area)}/m². {gap_txt}{vs_mkt}", "green" if price <= best else "red")
+else:
+    card(k[1], f"⑤ Highest price for a {pct(target)} return", "none",
+         "No price in the tested range reaches the target with this rent.", "red")
+if res.rating_used in regulation.BAN_YEAR:
+    rules_txt = ("Rent is frozen (no indexation). " if res.rent_frozen else "") + \
+                (f"New leases are banned from {res.ban_year}." if res.ban_year else "")
+    if renovate:
+        dpe_sub = f"Renovating from {dpe_choice} to D in year 1 costs {eur(res.capex)}."
+    else:
+        dpe_sub = (f"{rules_txt} Renovating to D would cost about {eur(reno_cost * area)} today; "
+                   f"a buyer at exit deducts {eur(res.brown_discount)} for it.")
+    card(k[2], "⑥ Energy rating (DPE)", f"{res.rating_used}" if not renovate else f"{dpe_choice} → D", dpe_sub,
+         None if renovate else "orange")
+else:
+    card(k[2], "⑥ Energy rating (DPE)", res.rating_used,
+         "No rent freeze or letting ban applies to this rating." + (f" (Renovated from {dpe_choice}.)" if renovate else ""),
+         "green")
 if profile_name == "Private investor":
     st.caption("Before income tax. For a private landlord, tax on rent (micro-foncier, régime réel, LMNP…) can "
                "change the result a lot; it is not modelled here.")
-k = st.columns(4)
-k[0].metric("Gross yield", pct(res.gross_yield, 2))
-k[1].metric("Net initial yield", pct(res.net_initial_yield, 2),
-            "below cost of debt" if res.net_initial_yield < rate else "above cost of debt",
-            delta_color="inverse" if res.net_initial_yield < rate else "normal")
-k[2].metric("DSCR year 1", f"{res.dscr:.2f}x" if res.dscr else "no debt", help="Banks usually want ≥ 1.20x")
-k[3].metric("Cash-on-cash year 1", pct(res.cash_on_cash))
-k = st.columns(4)
-k[0].metric("Unlevered IRR", pct(res.unlevered_irr))
-k[1].metric("Levered IRR", pct(res.levered_irr))
-k[2].metric("Equity multiple", f"{res.equity_multiple:.2f}x")
-k[3].metric(f"NPV at {pct(target)}", f"{'−' if res.npv < 0 else ''}€{abs(res.npv) / 1000:,.0f}k")
 
-if cstats["n"]:
-    st.caption(f"Your price is {eur(price / area)}/m² vs a nearby flat median of {eur(cstats['median'])}/m² "
-               f"({pct(price / area / cstats['median'] - 1)}). Implied market gross yield "
-               f"{pct(iy['gross'], 2)}, net {pct(iy['net'], 2)}." if iy["gross"] else "")
-if res.rent_frozen:
-    st.warning(f"DPE {res.rating_used}: rent frozen (no indexation)"
-               + (f" and new leases banned from {res.ban_year}." if res.ban_year else "."))
-
-cf = pd.DataFrame([{"Year": r.year, "Rent (GPR)": r.gpr, "Vacancy": r.vacancy, "Opex": -r.opex, "NOI": r.noi,
-                    "Debt service": -r.debt_service, "CapEx": -r.capex, "To equity": r.cf_equity} for r in res.rows])
-st.dataframe(cf.style.format({c: (lambda v: eur(v) if abs(v) >= 0.5 else "–") for c in cf.columns
-                              if c not in ("Year", "Vacancy")} | {"Vacancy": "{:.1%}", "Year": "{}"}),
-             hide_index=True, width="stretch")
-st.caption(f"Equity in {eur(res.equity)} · loan {eur(res.loan)} · exit value {eur(res.exit_value)}"
-           + (f" (after {eur(res.brown_discount)} of works the next buyer deducts for DPE {res.rating_used})"
-              if res.brown_discount else "")
-           + f" · loan repaid at exit {eur(res.loan_balance_exit)}. Pre-tax, annual payments.")
-
-st.subheader("Sensitivity: levered IRR by price and exit yield")
-prices = [round(price * f, -4) for f in (0.85, 0.9, 0.95, 1.0, 1.05)]
-eys = [round(ey + d, 4) for d in (-0.005, -0.0025, 0, 0.0025, 0.005)]
-grid = pd.DataFrame(engine.sensitivity(prop, scn, prices, eys), index=[eur(p) for p in prices],
-                    columns=[pct(e, 2) for e in eys])
-st.dataframe(grid.style.format(lambda v: pct(v)).map(
-    lambda v: f"background-color: {'#c6efce' if v is not None and v >= target else '#ffc7ce'}"), width="stretch")
-
-if flat_mode and res.dscr and res.dscr < 1:
-    st.warning(f"Rent does not cover the loan: about {eur((res.debt_service - res.rows[0].noi) / 12)} a month to top up.")
+with st.expander("Professional metrics: IRR, NPV, DSCR, yearly cash flow and sensitivity"):
+    k = st.columns(4)
+    k[0].metric("Gross yield", pct(res.gross_yield, 2))
+    k[1].metric("Net initial yield", pct(res.net_initial_yield, 2),
+                "below cost of debt" if res.net_initial_yield < rate else "above cost of debt",
+                delta_color="inverse" if res.net_initial_yield < rate else "normal")
+    k[2].metric("DSCR year 1", f"{res.dscr:.2f}x" if res.dscr else "no debt", help="Banks usually want ≥ 1.20x")
+    k[3].metric("Cash-on-cash year 1", pct(res.cash_on_cash))
+    k = st.columns(4)
+    k[0].metric("Unlevered IRR", pct(res.unlevered_irr))
+    k[1].metric("Levered IRR", pct(res.levered_irr))
+    k[2].metric("Equity multiple", f"{res.equity_multiple:.2f}x")
+    k[3].metric(f"NPV at {pct(target)}", f"{'−' if res.npv < 0 else ''}€{abs(res.npv) / 1000:,.0f}k")
+    if cstats["n"] and iy["gross"]:
+        st.caption(f"Your price is {eur(price / area)}/m² vs a nearby flat median of {eur(cstats['median'])}/m² "
+                   f"({pct(price / area / cstats['median'] - 1)}). Implied market gross yield "
+                   f"{pct(iy['gross'], 2)}, net {pct(iy['net'], 2)}.")
+    cf = pd.DataFrame([{"Year": r.year, "Rent (GPR)": r.gpr, "Vacancy": r.vacancy, "Opex": -r.opex, "NOI": r.noi,
+                        "Debt service": -r.debt_service, "CapEx": -r.capex, "To equity": r.cf_equity}
+                       for r in res.rows])
+    st.dataframe(cf.style.format({c: (lambda v: eur(v) if abs(v) >= 0.5 else "–") for c in cf.columns
+                                  if c not in ("Year", "Vacancy")} | {"Vacancy": "{:.1%}", "Year": "{}"}),
+                 hide_index=True, width="stretch")
+    st.caption(f"Equity in {eur(res.equity)} · loan {eur(res.loan)} · exit value {eur(res.exit_value)}"
+               + (f" (after {eur(res.brown_discount)} of works the next buyer deducts for DPE {res.rating_used})"
+                  if res.brown_discount else "")
+               + f" · loan repaid at exit {eur(res.loan_balance_exit)}. Pre-tax, annual payments.")
+    st.markdown("**Sensitivity: levered IRR by price and exit yield**")
+    prices = [round(price * f, -4) for f in (0.85, 0.9, 0.95, 1.0, 1.05)]
+    eys = [round(ey + d, 4) for d in (-0.005, -0.0025, 0, 0.0025, 0.005)]
+    grid = pd.DataFrame(engine.sensitivity(prop, scn, prices, eys), index=[eur(p) for p in prices],
+                        columns=[pct(e, 2) for e in eys])
+    st.dataframe(grid.style.format(lambda v: pct(v)).map(
+        lambda v: f"background-color: {'#c6efce' if v is not None and v >= target else '#ffc7ce'}"), width="stretch")
 
 if comps is not None and not comps.blocks.empty and not flat_mode:
     st.subheader("Whole-building sales nearby")

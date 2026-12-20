@@ -166,10 +166,10 @@ def run(p: Property, s: Scenario) -> Result:
     lev, unl = [-equity], [-cost]
     for t in range(1, s.hold + 1):
         r = rows[t - 1]
-        r.debt_service = ds
+        r.debt_service = ds if t <= s.term else 0.0
         r.capex = capex if t == 1 else 0.0
         last = t == s.hold
-        r.cf_equity = r.noi - ds - r.capex + (exit_net - bal if last else 0.0)
+        r.cf_equity = r.noi - r.debt_service - r.capex + (exit_net - bal if last else 0.0)
         lev.append(r.cf_equity)
         unl.append(r.noi - r.capex + (exit_net if last else 0.0))
 
@@ -209,3 +209,24 @@ def max_price_for_target(p: Property, s: Scenario) -> Optional[float]:
 def sensitivity(p: Property, s: Scenario, prices: list[float], exit_yields: list[float]):
     """Levered IRR grid: rows = prices, columns = exit yields."""
     return [[run(p, replace(s, price=pr, exit_yield=ey)).levered_irr for ey in exit_yields] for pr in prices]
+
+
+def payback_years(p: Property, s: Scenario, max_years: int = 30) -> tuple[Optional[int], Optional[int]]:
+    """Years until the cash put in comes back.
+    with_sale: first year in which selling at year end returns at least what was put in
+               (rent, costs, loan payments, sale proceeds and loan payoff included).
+    cash_only: first year in which rent left after costs and loan payments alone adds up to the
+               cash put in, without selling."""
+    with_sale = None
+    for k in range(1, max_years + 1):
+        if sum(run(p, replace(s, hold=k)).levered_cf) >= 0:
+            with_sale = k
+            break
+    long = run(p, replace(s, hold=max_years))
+    cum, cash_only = 0.0, None
+    for t, r in enumerate(long.rows, start=1):
+        cum += r.noi - r.debt_service - r.capex
+        if cum >= long.equity:
+            cash_only = t
+            break
+    return with_sale, cash_only

@@ -17,7 +17,9 @@ model from them, and shows what the deal returns under French rent and energy ru
 | Energy ratings of the building's flats | ADEME — DPE logements existants (since July 2021) |
 | Legal rent cap per unit type | Ville de Paris — encadrement des loyers |
 
-Then it computes NOI, net initial yield, DSCR, levered and unlevered IRR, equity
+Results open with six plain answers: the cash you need, monthly cash flow in year 1, years to get your money
+back, total profit at sale, the highest price for your target return, and what the energy rating (DPE) means for
+the deal. Behind them, it computes NOI, net initial yield, DSCR, levered and unlevered IRR, equity
 multiple, NPV, the **highest price that still meets your target IRR**, and a
 price × exit-yield sensitivity grid. Energy rules are built in: rent freeze for
 F/G, bans on new leases (G 2025, F 2028, E 2034), and a renovate-to-D scenario.

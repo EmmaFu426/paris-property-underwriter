@@ -174,3 +174,22 @@ def test_excel_report_builds():
                      cf, sens, pd.DataFrame({"Price €": [1.0]}), ["note"])
     wb = load_workbook(io.BytesIO(b))
     assert wb.sheetnames == ["Summary", "Cash flow", "Sensitivity", "Comparable sales", "Sources & limits"]
+
+
+def test_payback_years():
+    from underwriter.engine import Property, Scenario, payback_years, run
+    p = Property(area_m2=50, rent_m2=30, dpe="D", taxe_fonciere=1000, insurance=300, maintenance=500, non_recoverable=500)
+    s = Scenario(price=500_000, ltv=0.6, rate=0.035, term=20, hold=10, exit_yield=0.035)
+    with_sale, cash_only = payback_years(p, s)
+    assert with_sale is not None
+    assert sum(run(p, s.__class__(**{**s.__dict__, "hold": with_sale})).levered_cf) >= 0
+    if with_sale > 1:
+        assert sum(run(p, s.__class__(**{**s.__dict__, "hold": with_sale - 1})).levered_cf) < 0
+    assert cash_only is None or cash_only >= 1
+
+
+def test_no_debt_service_after_term():
+    from underwriter.engine import Property, Scenario, run
+    p = Property(area_m2=50, rent_m2=30, dpe="D", taxe_fonciere=1000, insurance=300, maintenance=500, non_recoverable=500)
+    r = run(p, Scenario(price=500_000, ltv=0.6, rate=0.035, term=5, hold=8, exit_yield=0.035))
+    assert r.rows[4].debt_service > 0 and r.rows[5].debt_service == 0
